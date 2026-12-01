@@ -101,6 +101,13 @@ function DrawLayer({ active, onStroke }) {
   return null;
 }
 
+// What went wrong, in words the user can act on
+function describeSnapError(err) {
+  if (!err.response) return "Can't reach the server. Check your connection and try again.";
+  if (err.response.status === 404) return 'Route matching is not available on the server yet.';
+  return err.response.data?.message || "Couldn't match your route to walkable paths.";
+}
+
 function formatMiles(meters) {
   const miles = metersToMiles(meters);
   return `${miles >= 1 ? miles.toFixed(1) : miles.toFixed(2)} ${miles === 1 ? 'mile' : 'miles'}`;
@@ -157,7 +164,7 @@ export default function RoutePlanner() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err.response?.data?.message || "Couldn't match your route to walkable paths.");
+        setError(describeSnapError(err));
         setSnapping(false);
       });
     return () => { cancelled = true; };
