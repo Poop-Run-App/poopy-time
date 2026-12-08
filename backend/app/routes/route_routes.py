@@ -1,6 +1,6 @@
 from flask import Blueprint, jsonify, request
 
-from app.services.walking_routes import MAX_WAYPOINTS, RoutingError, snap_to_walkable
+from app.services.walking_routes import MAX_POINTS, RoutingError, snap_to_walkable
 from .shared import token_required
 
 route_bp = Blueprint('routes', __name__)
@@ -11,8 +11,8 @@ def _parse_points(data):
     points = data.get('points') if isinstance(data, dict) else None
     if not isinstance(points, list) or len(points) < 2:
         raise ValueError('points must be a list of at least 2 [lat, lng] pairs')
-    if len(points) > MAX_WAYPOINTS:
-        raise ValueError(f'points can have at most {MAX_WAYPOINTS} entries')
+    if len(points) > MAX_POINTS:
+        raise ValueError(f'points can have at most {MAX_POINTS} entries')
 
     parsed = []
     for point in points:
@@ -32,7 +32,7 @@ def _parse_points(data):
 def snap(current_user):
     """Move a hand-drawn path onto walkable paths.
 
-    Body: {"points": [[lat, lng], ...]}. Returns {"route": {coordinates,
+    Body: {"points": [[lat, lng], ...]}, the drawing in order. Returns {"route": {coordinates,
     distance_meters, adjusted, gaps}}; see services/walking_routes.py.
     """
     try:

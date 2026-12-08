@@ -61,35 +61,13 @@ export function simplify(points, toleranceMeters) {
   return points.filter((_, i) => keep[i]);
 }
 
-// Adds points so no two neighbours are further apart than `maxSpacingMeters`
-export function densify(points, maxSpacingMeters) {
-  if (!points.length) return [];
-  const out = [points[0]];
-  for (let i = 1; i < points.length; i += 1) {
-    const a = points[i - 1];
-    const b = points[i];
-    const steps = Math.ceil(haversineMeters(a, b) / maxSpacingMeters);
-    for (let s = 1; s < steps; s += 1) {
-      const t = s / steps;
-      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-    }
-    out.push(b);
-  }
-  return out;
-}
-
-// Boils a freehand stroke (hundreds of points) down to the waypoints worth
-// routing through: corners are kept, straight runs are thinned, and long
-// stretches get a point every `spacingMeters` so the route can't wander far
-// from the line. Never returns more than `maxPoints`.
-export function toWaypoints(points, { toleranceMeters = 10, spacingMeters = 100, maxPoints = 240 } = {}) {
+// Thins a freehand stroke (hundreds of points) to the points that matter,
+// keeping every bend and dropping hand wobble, with at most `maxPoints`
+export function thinSketch(points, { toleranceMeters = 3, maxPoints = 400 } = {}) {
   let tolerance = toleranceMeters;
   for (;;) {
-    const simple = simplify(points, tolerance);
-    if (simple.length <= maxPoints / 2 || simple.length <= 2) {
-      const spacing = Math.max(spacingMeters, pathLengthMeters(simple) / (maxPoints / 2));
-      return densify(simple, spacing);
-    }
+    const thin = simplify(points, tolerance);
+    if (thin.length <= maxPoints || thin.length <= 2) return thin;
     tolerance *= 1.6;
   }
 }
