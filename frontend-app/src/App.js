@@ -9,6 +9,7 @@ import AppShell from './components/layout/appShell';
 import Emergency from './components/emergency/emergency';
 import RoutePlanner from './components/route/route';
 import Profile from './components/profile/profile';
+import Settings from './components/profile/settings';
 
 function RequireAuth({ children }) {
   const { user } = useUser();
@@ -26,6 +27,7 @@ function App() {
             <Route index element={<Emergency />} />
             <Route path="route" element={<RoutePlanner />} />
             <Route path="profile" element={<Profile />} />
+            <Route path="profile/settings" element={<Settings />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

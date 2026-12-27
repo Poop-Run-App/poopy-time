@@ -5,6 +5,7 @@
 /backend/app/static
 /backend/instance
 /backend/.env
+/backend/migrations/versions/
 /.env
 /.idea/
 .expo/

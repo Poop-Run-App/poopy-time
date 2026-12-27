@@ -35,7 +35,13 @@ Endpoints:
 | POST | `/auth/signup` | `{ email, password, display_name? }` → `{ token, user }` |
 | POST | `/auth/login` | `{ email, password }` → `{ token, user }` |
 | GET | `/auth/me` | Requires `Authorization: Bearer <token>` |
+| PATCH | `/auth/me` | `{ display_name }` → `{ user }` |
 | POST | `/routes/snap` | `{ points: [[lat, lng], ...] }` → `{ route }`: the drawn path moved onto walkable paths (see `ROUTING_URL` in `env.template`) |
+| GET | `/me/profile` | `{ user, counts: { saved_routes, saved_bathrooms, followers, following } }` |
+| GET, POST | `/me/routes` | List saved routes (newest first), or save one: `{ name, coordinates, distance_meters, gaps? }` |
+| GET, DELETE | `/me/routes/<id>` | One saved route with its path, or remove it |
+| GET | `/me/bathrooms` | Saved bathrooms, most recent first, each with the user's `note` |
+| PUT, DELETE | `/me/bathrooms/<id>` | Save (optional body `{ note }`; blank clears it) or unsave a bathroom |
 
 Add new features as a model in `app/models/`, a blueprint in `app/routes/` (registered in `routes/__init__.py`), and any business logic in `app/services/`. Use `@token_required` from `routes/shared.py` for authenticated routes.
 

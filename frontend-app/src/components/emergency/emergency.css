@@ -16,7 +16,7 @@
 
 .emergency__notice {
   position: absolute;
-  /* Below the OpenStreetMap credit in the top right */
+  /* Below the map credit in the top right */
   top: calc(var(--space) + 20px + env(safe-area-inset-top));
   left: var(--space);
   right: var(--space);
@@ -120,6 +120,58 @@
   font: italic 700 16px Georgia, serif;
 }
 .icon-btn--go { color: var(--color-primary); }
+.icon-btn--save { width: 32px; color: var(--color-primary); }
+
+/* The user's own note on a saved bathroom */
+.bathroom-note {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+.bathroom-note--empty { color: var(--color-primary); font-weight: 600; }
+.bathroom-note-form { margin-top: 12px; }
+.bathroom-note-form__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid #e5dccf;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.bathroom-note-form__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+.bathroom-note-form__btn {
+  padding: 6px 12px;
+  border: 1.5px solid var(--color-text);
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.bathroom-note-form__btn--primary {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+}
+.bathroom-note-form__btn:disabled { opacity: 0.5; cursor: default; }
 
 .bathroom-card-row__next {
   flex: none;

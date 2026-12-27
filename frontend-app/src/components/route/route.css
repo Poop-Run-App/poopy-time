@@ -21,7 +21,7 @@
 
 .route-planner__notice {
   position: absolute;
-  /* Below the OpenStreetMap credit in the top right, clear of the zoom buttons */
+  /* Below the map credit in the top right, clear of the zoom buttons */
   top: calc(var(--space) + 20px + env(safe-area-inset-top));
   left: calc(var(--space) + 44px);
   right: var(--space);
@@ -56,6 +56,34 @@
 .route-card__distance {
   font-size: 20px !important;
   font-weight: 700;
+}
+.route-card__title {
+  font-size: 18px !important;
+  font-weight: 700;
+}
+.route-card__save {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.route-card__name {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #e5dccf;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 15px;
+}
+.route-card__saved {
+  margin: 10px 0 0;
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.route-card__save-error {
+  margin-top: 6px;
+  font-size: 14px;
 }
 .route-card__retry {
   margin-top: 8px;
