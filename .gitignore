@@ -11,3 +11,4 @@
 .expo/
 /poopy-time-mobile/google-services.json
 /poopy-time-mobile/*firebase-adminsdk*.json
+/routing/data

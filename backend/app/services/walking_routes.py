@@ -5,7 +5,12 @@ snaps on its own to the closest walkable path (road, left sidewalk, right
 sidewalk...) and the route has to visit all of them, so it zigzags and makes
 little detours. Instead this routes through just the drawing's corners, then
 looks at where that route strays from the drawing and adds a waypoint there,
-repeating a few times. Whatever short out-and-back kinks are left are cut out.
+repeating a few times.
+
+A waypoint the route has to visit can sit a little way down a side street (a
+drawn corner that overshoots or cuts the real intersection lands there), and
+the route then walks to it and straight back. Those out-and-back detours are
+cut out afterwards, unless the drawing itself turns back at that spot.
 
 Streets are usually mapped as a road plus a separate sidewalk on each side, and
 walking from one to the other means crossing the road. A waypoint that lands on
@@ -45,10 +50,24 @@ MAX_REFINEMENTS = 4
 # A point this far from any walkable path is the drawing leaving walkable
 # ground (a lake, a building), not a path to follow
 UNWALKABLE_METERS = 60
+# If no corner of the drawing is this close to a walkable path, the drawing is
+# outside the area the routing server has map data for (a local server built
+# for a few cities snaps everything else to the edge of its map)
+OUT_OF_AREA_METERS = 1000
 # Drawing further than this from the final route counts as "moved"
 ADJUSTED_METERS = 30
-# Out-and-back detours shorter than this (each way) are removed
+# Out-and-back detours shorter than this (each way) are always removed
 SPUR_METERS = 30
+# Longer ones, up to this (each way), are removed unless the drawing itself
+# turns back there
+MAX_SPUR_METERS = 150
+# Two route points this close count as the same spot when spotting a detour
+# that walks back the way it came
+SAME_SPOT_METERS = 2
+# The drawing "turns back" at a spot if, around it, it ends up less than this
+# share of the distance drawn from where it was (a square corner is 0.71, a
+# hairpin close to 0)
+TURN_BACK_RATIO = 0.3
 # A waypoint moves onto a named street this close to it (meters). Further
 # away it stays where it is, e.g. on a park path or an unnamed trail.
 STREET_SNAP_METERS = 25
@@ -63,6 +82,10 @@ EARTH_RADIUS_METERS = 6371008.8
 
 class RoutingError(Exception):
     """The routing service was unreachable or gave an unusable answer."""
+
+
+class OutOfAreaError(Exception):
+    """The drawing is somewhere the routing server has no map data for."""
 
 
 class NoRouteError(RoutingError):
@@ -315,24 +338,56 @@ def _worst_points(deviations, skip):
     return worst
 
 
-def _remove_spurs(line):
-    """Cut out short out-and-back detours: the path walks down a street to a
-    point and straight back the way it came."""
-    window = 40  # points; spurs are short, so there's no need to look further
-    result = []
-    i, n = 0, len(line)
-    while i < n:
-        result.append(line[i])
-        skip_to = None
-        for j in range(min(n - 1, i + window), i + 1, -1):
-            if line[j] != line[i]:
+def _drawing_turns_back(sketch, at, reach):
+    """Whether the drawing (`sketch`, flat meters) turns back on itself near
+    `at`: walking `reach` meters each way along the drawing from its point
+    closest to `at` ends up at two spots close together."""
+    nearest = min(range(len(sketch)), key=lambda i: math.hypot(sketch[i][0] - at[0], sketch[i][1] - at[1]))
+
+    def walk(step):
+        i, walked = nearest, 0.0
+        while 0 <= i + step < len(sketch) and walked < reach:
+            walked += math.hypot(sketch[i + step][0] - sketch[i][0], sketch[i + step][1] - sketch[i][1])
+            i += step
+        return sketch[i], walked
+
+    before, walked_before = walk(-1)
+    after, walked_after = walk(1)
+    if min(walked_before, walked_after) < reach / 2:
+        return False  # the drawing starts or ends here rather than turning
+    gap = math.hypot(after[0] - before[0], after[1] - before[1])
+    return gap < TURN_BACK_RATIO * (walked_before + walked_after)
+
+
+def _remove_spurs(line, sketch, flatten):
+    """Cut out out-and-back detours: the route walks down a street to a point
+    and straight back the way it came. `line` is [[lat, lng], ...] and
+    `sketch` the drawing in flat meters."""
+    pts = [p for k, p in enumerate(line) if k == 0 or p != line[k - 1]]
+    xy = flatten(pts)
+
+    def same(a, b):
+        return math.hypot(xy[a][0] - xy[b][0], xy[a][1] - xy[b][1]) <= SAME_SPOT_METERS
+
+    k = 1
+    while k < len(pts) - 1:
+        # How far the route retraces itself on both sides of point k
+        m = 0
+        while k - m - 1 >= 0 and k + m + 1 < len(pts) and same(k - m - 1, k + m + 1):
+            m += 1
+        if m:
+            length = sum(math.hypot(xy[q][0] - xy[q - 1][0], xy[q][1] - xy[q - 1][1])
+                         for q in range(k - m + 1, k + 1))
+            if length <= SPUR_METERS or (
+                    length <= MAX_SPUR_METERS
+                    and not _drawing_turns_back(sketch, xy[k], max(length, SPUR_METERS))):
+                del pts[k - m + 1:k + m + 1]
+                del xy[k - m + 1:k + m + 1]
+                # The cut can leave another detour ending just before it
+                k = max(1, k - m)
                 continue
-            if all(line[i + q] == line[j - q] for q in range(1, (j - i) // 2 + 1)) \
-                    and _path_length_meters(line[i:j + 1]) / 2 <= SPUR_METERS:
-                skip_to = j
-                break
-        i = skip_to + 1 if skip_to is not None else i + 1
-    return result
+        k += 1
+    return pts
 
 
 def snap_to_walkable(points, timeout=20):
@@ -343,7 +398,8 @@ def snap_to_walkable(points, timeout=20):
     'adjusted': bool, 'gaps': [[[lat, lng], [lat, lng]], ...]}, where
     `adjusted` says part of the drawing was far from any walkable path and got
     moved, and `gaps` are stretches that can't be walked to (drawn as straight
-    lines). Raises RoutingError if the routing service can't be used.
+    lines). Raises RoutingError if the routing service can't be used, and
+    OutOfAreaError if the drawing is outside the service's map.
     """
     deadline = time.monotonic() + TIME_BUDGET_SECONDS
     flatten = _flattener(points[0][0])
@@ -371,6 +427,8 @@ def snap_to_walkable(points, timeout=20):
     # Start with just the corners; indices are into `points`
     anchors = _corner_indices(sketch, CORNER_TOLERANCE_METERS)
     route = _route_through(waypoints(anchors), timeout)
+    if not any(m is not None and m <= OUT_OF_AREA_METERS for m in route['snapped']):
+        raise OutOfAreaError('No walkable paths near the drawing')
 
     # Pull the route back to the drawing wherever it took a different way
     ignored = set()
@@ -398,7 +456,7 @@ def snap_to_walkable(points, timeout=20):
             anchors = sorted(set(anchors) | set(kept))
             route = _route_through(waypoints(anchors), timeout)
 
-    line = _remove_spurs(route['line'])
+    line = _remove_spurs(route['line'], sketch, flatten)
     index = _RouteIndex(flatten(line))
     furthest = max(index.distance(p) for p in sketch)
     return {

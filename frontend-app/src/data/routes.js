@@ -13,3 +13,14 @@ export async function snapToWalkable(sketch) {
 }
 
 export const metersToMiles = (meters) => meters / 1609.344;
+
+// Alternatives to a route (already on walkable paths) that pass more
+// bathrooms, in the same area and about as long. Resolves to
+// { original: { bathroom_ids }, options: [{ coordinates, distance_meters,
+// bathroom_ids }], bathrooms: [every bathroom those name] }, most bathrooms first.
+export async function fetchBathroomRoutes(coordinates) {
+  const res = await api.post('/routes/bathroom-options', {
+    points: thinSketch(coordinates, { toleranceMeters: 1, maxPoints: 2500 }),
+  });
+  return res.data;
+}

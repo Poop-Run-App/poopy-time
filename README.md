@@ -37,6 +37,7 @@ Endpoints:
 | GET | `/auth/me` | Requires `Authorization: Bearer <token>` |
 | PATCH | `/auth/me` | `{ display_name }` → `{ user }` |
 | POST | `/routes/snap` | `{ points: [[lat, lng], ...] }` → `{ route }`: the drawn path moved onto walkable paths (see `ROUTING_URL` in `env.template`) |
+| POST | `/routes/bathroom-options` | `{ points: [[lat, lng], ...] }` → `{ original, options, bathrooms }`: alternatives to a route that pass more bathrooms |
 | GET | `/me/profile` | `{ user, counts: { saved_routes, saved_bathrooms, followers, following } }` |
 | GET, POST | `/me/routes` | List saved routes (newest first), or save one: `{ name, coordinates, distance_meters, gaps? }` |
 | GET, DELETE | `/me/routes/<id>` | One saved route with its path, or remove it |
