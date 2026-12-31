@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, CircleMarker, AttributionControl, useMap, useMapEvents } from 'react-leaflet';
+import { useLocation } from 'react-router-dom';
+import { MapContainer, Marker, CircleMarker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import Basemap from '../map/basemap';
 import {
   fetchNearbyBathrooms, fetchBathroomsInView, distanceMiles, hoursStatus, openFirst,
 } from '../../data/bathrooms';
+import { fetchSavedBathrooms, setBathroomSaved, setBathroomNote } from '../../data/profile';
 import './emergency.css';
 
 const GENDER_LABELS = {
@@ -52,26 +54,113 @@ const MAP_PADDING = { paddingTopLeft: [40, 60], paddingBottomRight: [40, 180] };
 
 // Frames the user and every bathroom once, then only pans when the
 // selected pin would be off screen
-function KeepInView({ location, bathrooms, selected }) {
+function KeepInView({ location, bathrooms, selected, focus }) {
   const map = useMap();
   const framed = useRef(false);
   useEffect(() => {
-    if (framed.current || !bathrooms.length) return;
+    if (framed.current) return;
+    if (focus) {
+      framed.current = true;
+      map.setView([focus.latitude, focus.longitude], 16);
+      return;
+    }
+    if (!bathrooms.length) return;
     framed.current = true;
     const points = [[location.lat, location.lng], ...bathrooms.map((b) => [b.latitude, b.longitude])];
     map.fitBounds(points, MAP_PADDING);
-  }, [map, location, bathrooms]);
+  }, [map, location, bathrooms, focus]);
   useEffect(() => {
     if (selected) map.panInside([selected.latitude, selected.longitude], MAP_PADDING);
   }, [map, selected]);
   return null;
 }
 
+// The user's own note on a saved bathroom: shown on the card, edited in place
+function BathroomNote({ note, onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(note || '');
+  const [state, setState] = useState({ busy: false, error: '' });
+
+  const save = async (e) => {
+    e.preventDefault();
+    setState({ busy: true, error: '' });
+    try {
+      await onSave(text.trim());
+      setEditing(false);
+      setState({ busy: false, error: '' });
+    } catch (err) {
+      setState({ busy: false, error: err.response?.data?.message || "Couldn't save the note. Try again." });
+    }
+  };
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        className={`bathroom-note${note ? '' : ' bathroom-note--empty'}`}
+        onClick={() => { setText(note || ''); setEditing(true); }}
+      >
+        {note || '+ Add a note'}
+      </button>
+    );
+  }
+  return (
+    <form className="bathroom-note-form" onSubmit={save}>
+      <textarea
+        className="bathroom-note-form__input"
+        value={text}
+        maxLength={500}
+        rows={2}
+        placeholder="e.g. Code is 1234, ask at the front desk"
+        aria-label="Your note"
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+      />
+      {state.error && <p className="error">{state.error}</p>}
+      <div className="bathroom-note-form__actions">
+        <button type="button" className="bathroom-note-form__btn" onClick={() => setEditing(false)}>Cancel</button>
+        <button type="submit" className="bathroom-note-form__btn bathroom-note-form__btn--primary" disabled={state.busy}>
+          {state.busy ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export default function Emergency() {
+  // A saved bathroom opened from the profile, selected even if it's far away
+  const focus = useLocation().state?.bathroom;
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState('');
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(focus?.id ?? null);
   const [showInfo, setShowInfo] = useState(false);
+  // Saved bathroom id -> the user's note (null if none)
+  const [saved, setSaved] = useState(() => new Map());
+
+  useEffect(() => {
+    fetchSavedBathrooms()
+      .then((list) => setSaved(new Map(list.map((b) => [b.id, b.note]))))
+      .catch(() => {});  // the bookmark just starts unfilled
+  }, []);
+
+  const setEntry = (id, on, note = null) => setSaved((all) => {
+    const next = new Map(all);
+    if (on) next.set(id, note); else next.delete(id);
+    return next;
+  });
+
+  const toggleSaved = (id) => {
+    const wasSaved = saved.has(id);
+    const note = saved.get(id) ?? null;
+    setEntry(id, !wasSaved);
+    // Put it back as it was, note included, if the server says no
+    setBathroomSaved(id, !wasSaved).catch(() => setEntry(id, wasSaved, note));
+  };
+
+  const saveNote = async (id, text) => {
+    const note = await setBathroomNote(id, text);
+    setEntry(id, true, note);
+  };
 
   useEffect(() => {
     if (!navigator.geolocation) {
@@ -118,6 +207,7 @@ export default function Emergency() {
 
   const nearbyIds = new Set(bathrooms.map((b) => b.id));
   const others = inView.bathrooms.filter((b) => !nearbyIds.has(b.id));
+  if (focus && !nearbyIds.has(focus.id) && !others.some((b) => b.id === focus.id)) others.push(focus);
 
   const notice = [
     locationError && `${locationError}. Showing a sample area.`,
@@ -153,12 +243,7 @@ export default function Emergency() {
         attributionControl={false}
         preferCanvas
       >
-        {/* The map tiles and imported toilets both come from OpenStreetMap, whose licence requires this credit */}
-        <AttributionControl position="topright" prefix={false} />
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        />
+        <Basemap />
         <CircleMarker
           center={[location.lat, location.lng]}
           radius={8}
@@ -187,7 +272,7 @@ export default function Emergency() {
           />
         ))}
         <LoadInView onLoad={setInView} />
-        <KeepInView location={location} bathrooms={bathrooms} selected={current} />
+        <KeepInView location={location} bathrooms={bathrooms} selected={current} focus={focus} />
       </MapContainer>
 
       {notice && <div className="emergency__notice">{notice}</div>}
@@ -204,6 +289,22 @@ export default function Emergency() {
                 <p>{distance.toFixed(1)} miles away</p>
               </div>
               <div className="bathroom-card__actions">
+                <button
+                  className="icon-btn icon-btn--save"
+                  aria-label={saved.has(current.id) ? 'Remove from saved' : 'Save bathroom'}
+                  aria-pressed={saved.has(current.id)}
+                  onClick={() => toggleSaved(current.id)}
+                >
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+                    <path
+                      d="M6 3.5 H18 V21 L12 16.5 L6 21 Z"
+                      fill={saved.has(current.id) ? 'currentColor' : 'none'}
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
                 <button
                   className="icon-btn icon-btn--info"
                   aria-label="Bathroom details"
@@ -225,6 +326,13 @@ export default function Emergency() {
                 </a>
               </div>
             </div>
+            {saved.has(current.id) && (
+              <BathroomNote
+                key={current.id}
+                note={saved.get(current.id)}
+                onSave={(text) => saveNote(current.id, text)}
+              />
+            )}
             {showInfo && (
               <div className="bathroom-card__info muted">
                 {current.address && <p>{current.address}</p>}

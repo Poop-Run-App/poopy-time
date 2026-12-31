@@ -50,3 +50,19 @@ def login():
 @token_required
 def me(current_user):
     return jsonify({'user': current_user.to_dict()}), 200
+
+
+@auth_bp.route('/me', methods=['PATCH'])
+@token_required
+def update_me(current_user):
+    """Body: {display_name}. A blank name clears it."""
+    data = request.get_json(silent=True) or {}
+    if 'display_name' in data:
+        if not isinstance(data['display_name'], (str, type(None))):
+            return jsonify({'message': 'display_name must be text'}), 400
+        display_name = (data['display_name'] or '').strip()
+        if len(display_name) > 100:
+            return jsonify({'message': 'Display names can be at most 100 characters'}), 400
+        current_user.display_name = display_name or None
+    db.session.commit()
+    return jsonify({'user': current_user.to_dict()}), 200

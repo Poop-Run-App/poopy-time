@@ -23,9 +23,6 @@ def token_required(f):
                 return jsonify({'message': 'User not found'}), 404
             if not current_user.is_active:
                 return jsonify({'message': 'Account deactivated'}), 403
-
-            return f(current_user, *args, **kwargs)
-
         except ExpiredSignatureError:
             return jsonify({'message': 'Token has expired', 'error_code': 'TOKEN_EXPIRED'}), 401
         except InvalidTokenError as e:
@@ -33,5 +30,8 @@ def token_required(f):
         except Exception as e:  # noqa: BLE001
             print(f"Unexpected JWT error: {e}")
             return jsonify({'message': 'Authentication failed', 'error_code': 'AUTH_ERROR'}), 401
+
+        # Outside the try: errors in the route itself are server errors, not auth failures
+        return f(current_user, *args, **kwargs)
 
     return decorated
